@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>WatchDog System - CTOS</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/models/coco-ssd"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', Courier, monospace; }
+        canvas { position: absolute; top: 0; left: 0; }
+        video { display: none; }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            text-shadow: 2px 2px #000;
+            pointer-events: none;
+        }
+
+        .data-panel {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.9);
+            color: #000;
+            padding: 10px;
+            border-left: 5px solid #ff0000;
+            display: none;
+            font-size: 12px;
+            pointer-events: auto;
+        }
+
+        #scan-btn {
+            position: absolute;
+            background: #fff;
+            border: none;
+            padding: 5px 10px;
+            cursor: pointer;
+            font-weight: bold;
+            display: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-overlay">
+        <h2>SYSTEM: CONNECTED</h2>
+        <div id="status">SCANNING ENVIRONMENT...</div>
+    </div>
+
+    <button id="scan-btn">HACK LICENSE PLATE</button>
+    <div id="data-panel" class="data-panel"></div>
+
+    <video id="webcam" autoplay muted playsinline></video>
+    <canvas id="canvas"></canvas>
+
+<script>
+const video = document.getElementById('webcam');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scanBtn = document.getElementById('scan-btn');
+const dataPanel = document.getElementById('data-panel');
+
+let model;
+
+// Simulação de Dados Inventados (Estilo Watch Dogs)
+const fakeData = [
+    { nome: "MARCUS HOLLOWAY", crime: "GRAND THEFT AUTO", status: "WANTED" },
+    { nome: "AIDEN PEARCE", crime: "VIGILANTISM", status: "UNKNOWN" },
+    { nome: "DEFAULT USER", crime: "SPEEDING", status: "CLEAN" }
+];
+
+async function setupCamera() {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    video.srcObject = stream;
+    return new Promise(resolve => video.onloadedmetadata = () => resolve());
+}
+
+async function detectFrame() {
+    const predictions = await model.detect(video);
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    scanBtn.style.display = 'none';
+
+    predictions.forEach(prediction => {
+        if (prediction.class === 'car' || prediction.class === 'truck') {
+            const [x, y, width, height] = prediction.bbox;
+
+            // 1. Desenhar Quadrado Estilo WatchDogs (Sem centro)
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 3;
+            // Cantos do quadrado
+            const len = 20;
+            ctx.beginPath();
+            // Top-left
+            ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+            // Top-right
+            ctx.moveTo(x + width - len, y); ctx.lineTo(x + width, y); ctx.lineTo(x + width, y + len);
+            // Bottom-left
+            ctx.moveTo(x, y + height - len); ctx.lineTo(x, y + height); ctx.lineTo(x + len, y + height);
+            // Bottom-right
+            ctx.moveTo(x + width - len, y + height); ctx.lineTo(x + width, y + height); ctx.lineTo(x + width, y + height - len);
+            ctx.stroke();
+
+            // 2. Linha 3D de distância
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, canvas.height); // Base da tela (você)
+            ctx.lineTo(x + width / 2, y + height / 2); // Centro do carro
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 3. Simulação de Detecção de Placa (Se estiver perto do centro do carro)
+            if (width > 150) { // Se o carro estiver perto o suficiente
+                scanBtn.style.display = 'block';
+                scanBtn.style.left = (x + width / 2 - 50) + 'px';
+                scanBtn.style.top = (y + height / 2) + 'px';
+                
+                scanBtn.onclick = () => showData(x + width, y);
+            }
+        }
+    });
+
+    requestAnimationFrame(detectFrame);
+}
+
+function showData(x, y) {
+    const randomPerson = fakeData[Math.floor(Math.random() * fakeData.length)];
+    dataPanel.style.display = 'block';
+    dataPanel.style.left = x + 'px';
+    dataPanel.style.top = y + 'px';
+    dataPanel.innerHTML = `
+        <strong>PROPRIETÁRIO:</strong> ${randomPerson.nome}<br>
+        <strong>PLACA:</strong> ABC-${Math.floor(1000 + Math.random() * 9000)}<br>
+        <strong>REGISTRO:</strong> ${randomPerson.crime}<br>
+        <span style="color:red"><strong>STATUS:</strong> ${randomPerson.status}</span>
+    `;
+    
+    // Simula o comando /placa enviado
+    console.log("/placa detectada no sistema central");
+}
+
+async function init() {
+    await setupCamera();
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    model = await cocoSsd.load();
+    detectFrame();
+}
+
+init();
+</script>
+</body>
+</html>
